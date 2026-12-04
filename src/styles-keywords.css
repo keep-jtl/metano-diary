@@ -1,0 +1,443 @@
+/* ---------- 回顾页：专属词卡 ---------- */
+
+.review-keyword-card {
+  margin-top: 20px;
+  padding: 14px 15px 13px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-left: 4px solid #e2c992;
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+
+.review-keyword-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.review-keyword-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.review-keyword-icon {
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #f9f1dd;
+  color: #a07c2f;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.review-keyword-title b {
+  display: block;
+  font-size: calc(14.5px * var(--fs, 1));
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.review-keyword-title p {
+  margin-top: 2px;
+  font-size: calc(9.5px * var(--fs, 1));
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.review-keyword-open {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 2px;
+  font-size: calc(10px * var(--fs, 1));
+  font-weight: 800;
+  color: #8a7136;
+}
+
+.review-keyword-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 11px;
+}
+
+.keyword-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 7px 6px 11px;
+  border-radius: 999px;
+  border: 1.4px solid rgba(196, 168, 106, 0.45);
+  background: rgba(246, 232, 200, 0.34);
+  color: var(--ink);
+  font-size: calc(11.5px * var(--fs, 1));
+  font-weight: 800;
+  line-height: 1;
+  transition: transform 0.12s ease;
+}
+
+.keyword-chip:active {
+  transform: scale(0.96);
+}
+
+.keyword-chip em {
+  font-style: normal;
+  font-size: calc(9.5px * var(--fs, 1));
+  font-weight: 900;
+  color: #86682a;
+  background: rgba(255, 253, 246, 0.75);
+  border-radius: 999px;
+  padding: 2px 5px;
+  line-height: 1;
+}
+
+.keyword-chip.is-empty {
+  opacity: 0.48;
+}
+
+/* 搜索页复用的 chip 需要压过 .chip 的底色 */
+.chip.keyword-chip {
+  height: auto;
+  padding: 7px 8px 7px 11px;
+  border: 1.4px solid rgba(196, 168, 106, 0.45);
+  background: rgba(246, 232, 200, 0.34);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.chip.keyword-chip.active {
+  background: #8a6d2f;
+  border-color: #8a6d2f;
+  color: #fffdf6;
+}
+
+.chip.keyword-chip.active em {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fffdf6;
+}
+
+/* ---------- 搜索页：专属词筛选 ---------- */
+
+.search-keyword-block {
+  margin: 10px 0 2px;
+}
+
+.search-keyword-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 0 2px 6px;
+}
+
+.search-keyword-head span {
+  font-size: calc(10px * var(--fs, 1));
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+
+.search-keyword-head em {
+  font-style: normal;
+  font-size: calc(9.5px * var(--fs, 1));
+  color: var(--muted);
+  opacity: 0.9;
+}
+
+.search-keyword-row {
+  flex-wrap: wrap;
+  overflow: visible;
+  padding-bottom: 2px;
+}
+
+.chip.keyword-clear {
+  height: auto;
+  padding: 7px 10px;
+  font-size: calc(10.5px * var(--fs, 1));
+  color: var(--muted);
+  border-style: dashed;
+}
+
+/* ---------- 全屏：专属词板块 ---------- */
+
+.keyword-manage-btn {
+  width: 100%;
+  height: 30px;
+  border-radius: 999px;
+  border: 1.4px solid var(--line);
+  background: rgba(255, 253, 246, 0.82);
+  font-size: calc(10px * var(--fs, 1));
+  font-weight: 800;
+  color: #6f6450;
+}
+
+.keyword-manage-btn:active {
+  transform: scale(0.94);
+}
+
+.keyword-lead {
+  margin: 2px 2px 13px;
+  font-size: calc(11px * var(--fs, 1));
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.keyword-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+
+.keyword-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 33px;
+  padding: 0 8px 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: rgba(255, 253, 246, 0.8);
+  font-size: calc(12px * var(--fs, 1));
+  font-weight: 800;
+  color: #6f6450;
+}
+
+.keyword-pick em {
+  font-style: normal;
+  font-size: calc(9.5px * var(--fs, 1));
+  font-weight: 900;
+  color: #86682a;
+  background: rgba(246, 232, 200, 0.5);
+  border-radius: 999px;
+  padding: 3px 6px;
+  line-height: 1;
+}
+
+.keyword-pick.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fffdf6;
+}
+
+.keyword-pick.active em {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fffdf6;
+}
+
+.keyword-result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 2px 9px;
+}
+
+.keyword-result-head b {
+  font-size: calc(15px * var(--fs, 1));
+  font-weight: 900;
+}
+
+.keyword-result-head span {
+  font-size: calc(9.5px * var(--fs, 1));
+  color: var(--muted);
+}
+
+.keyword-entry-list .entry-card {
+  margin-bottom: 8px;
+}
+
+.keyword-empty {
+  margin: 12px 0;
+  padding: 18px 14px;
+  border: 1.5px dashed var(--line);
+  border-radius: 16px;
+  color: var(--muted);
+  font-size: calc(11px * var(--fs, 1));
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* 管理弹层 */
+
+.keyword-manage {
+  padding: 2px 18px calc(18px + env(safe-area-inset-bottom));
+}
+
+.keyword-manage h3 {
+  font-size: calc(18px * var(--fs, 1));
+  font-weight: 900;
+  letter-spacing: -0.3px;
+}
+
+.keyword-manage p {
+  margin-top: 6px;
+  font-size: calc(10.5px * var(--fs, 1));
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.keyword-manage-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.keyword-manage-form input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 13px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: calc(13px * var(--fs, 1));
+}
+
+.keyword-manage-add {
+  flex-shrink: 0;
+  padding: 0 15px;
+  border-radius: 13px;
+  background: var(--ink);
+  color: #fffdf6;
+  font-size: calc(12px * var(--fs, 1));
+  font-weight: 800;
+}
+
+.keyword-manage-add:disabled {
+  opacity: 0.35;
+}
+
+.keyword-manage-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 15px 0 4px;
+}
+
+.keyword-manage-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px 5px 11px;
+  border: 1.4px solid var(--line);
+  border-radius: 999px;
+  background: rgba(246, 232, 200, 0.34);
+  font-size: calc(12px * var(--fs, 1));
+  font-weight: 800;
+}
+
+.keyword-manage-item em {
+  font-style: normal;
+  font-size: calc(9.5px * var(--fs, 1));
+  font-weight: 900;
+  color: var(--muted);
+}
+
+.keyword-manage-item button {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: rgba(28, 25, 23, 0.08);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+
+.keyword-manage-empty {
+  margin: 14px 0;
+  font-size: calc(11px * var(--fs, 1));
+  color: var(--muted);
+}
+
+.keyword-manage .btn-ghost {
+  width: 100%;
+  margin-top: 15px;
+}
+
+/* ---------- dark ---------- */
+
+html[data-theme="dark"] .review-keyword-card {
+  border-left-color: #6e5c33;
+}
+
+html[data-theme="dark"] .review-keyword-icon {
+  background: rgba(226, 201, 146, 0.14);
+  color: #e2c992;
+}
+
+html[data-theme="dark"] .review-keyword-open {
+  color: #d5bd83;
+}
+
+html[data-theme="dark"] .keyword-chip,
+html[data-theme="dark"] .chip.keyword-chip {
+  border-color: rgba(226, 201, 146, 0.32);
+  background: rgba(226, 201, 146, 0.1);
+}
+
+html[data-theme="dark"] .keyword-chip em {
+  color: #e6cf9a;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme="dark"] .chip.keyword-chip.active {
+  background: #c8ab6c;
+  border-color: #c8ab6c;
+  color: #241f16;
+}
+
+html[data-theme="dark"] .chip.keyword-chip.active em {
+  background: rgba(36, 31, 22, 0.2);
+  color: #241f16;
+}
+
+html[data-theme="dark"] .keyword-manage-btn {
+  background: rgba(255, 253, 246, 0.06);
+  color: #d8cdb8;
+}
+
+html[data-theme="dark"] .keyword-pick {
+  background: rgba(255, 253, 246, 0.06);
+  color: #d8cdb8;
+}
+
+html[data-theme="dark"] .keyword-pick em {
+  color: #e6cf9a;
+  background: rgba(226, 201, 146, 0.14);
+}
+
+html[data-theme="dark"] .keyword-pick.active {
+  background: #e8dfcb;
+  border-color: #e8dfcb;
+  color: #241f16;
+}
+
+html[data-theme="dark"] .keyword-pick.active em {
+  background: rgba(36, 31, 22, 0.16);
+  color: #241f16;
+}
+
+html[data-theme="dark"] .keyword-manage-form input {
+  background: rgba(255, 253, 246, 0.06);
+}
+
+html[data-theme="dark"] .keyword-manage-add {
+  background: #e8dfcb;
+  color: #241f16;
+}
+
+html[data-theme="dark"] .keyword-manage-item {
+  background: rgba(226, 201, 146, 0.1);
+}
+
+html[data-theme="dark"] .keyword-manage-item button {
+  background: rgba(255, 255, 255, 0.1);
+}

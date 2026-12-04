@@ -18,7 +18,9 @@ export const db = new DiaryDB()
 
 export async function loadEntries(): Promise<Entry[]> {
   const list = await db.entries.orderBy('date').reverse().toArray()
-  return list
+  return list.sort(
+    (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt,
+  )
 }
 
 export async function getSetting<T>(key: keyof AppSettings, fallback: T): Promise<T> {

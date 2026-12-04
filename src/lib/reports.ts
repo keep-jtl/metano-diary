@@ -6,6 +6,7 @@ import type {
   ReportSnapshot,
 } from '../types'
 import { computeMoodStats, moodTone } from './moodStats'
+import { effectiveMoodOf } from './moodSense'
 import { dateKey, fullCn, pad2, parseKey } from './dates'
 import { eventsOnDate } from './events'
 
@@ -49,9 +50,11 @@ function toneSentence(positivePercent: number, neutralPercent: number, negativeP
 }
 
 function pickQuote(entries: Entry[]): string | undefined {
-  const candidates = entries.filter((entry) => entry.text.trim().length >= 10 && moodTone(entry.mood) !== 'negative')
+  const candidates = entries.filter(
+    (entry) => entry.text.trim().length >= 10 && moodTone(effectiveMoodOf(entry)) !== 'negative',
+  )
   if (!candidates.length) return undefined
-  const positive = candidates.filter((entry) => moodTone(entry.mood) === 'positive')
+  const positive = candidates.filter((entry) => moodTone(effectiveMoodOf(entry)) === 'positive')
   const pool = positive.length ? positive : candidates
   const chosen = pool.slice().sort((a, b) => b.text.trim().length - a.text.trim().length)[0]
   let text = chosen.text.replace(/\s+/g, ' ').trim()

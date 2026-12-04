@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { MOODS, moodById } from '../lib/moods'
 import type { MoodId } from '../types'
@@ -13,8 +19,12 @@ const STEP_DEG = 40
 const MORE_INDEX = 8
 const EXPAND_MS = 1120
 const COLLAPSE_MS = 900
+const INTRO_COLLAPSE_DELAY_MS = 380
 
 type Phase = 'collapsed' | 'expanding' | 'expanded' | 'collapsing'
+
+// 每次冷启动只播一次入场收拢；页面内切换 Tab 不重复播。
+let introCompleted = false
 
 function angleDelta(next: number, previous: number): number {
   let delta = next - previous
@@ -38,6 +48,7 @@ export function MoodOrbit({
   const [libraryOpen, setLibraryOpen] = useState(false)
   const orbitRef = useRef<HTMLDivElement>(null)
   const phaseTimerRef = useRef<number | null>(null)
+  const introTimerRef = useRef<number | null>(null)
   const actionTimerRef = useRef<number | null>(null)
   const settleFrameRef = useRef<number | null>(null)
   const rotationRef = useRef(0)
@@ -67,6 +78,34 @@ export function MoodOrbit({
       if (actionTimerRef.current) window.clearTimeout(actionTimerRef.current)
       if (phaseTimerRef.current) window.clearTimeout(phaseTimerRef.current)
       if (settleFrameRef.current) window.cancelAnimationFrame(settleFrameRef.current)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (introCompleted) return
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduceMotion) {
+      introCompleted = true
+      return
+    }
+
+    // 进入首页：轮盘先以展开态出现，转一圈收拢，之后完全静止。
+    setPhase('expanded')
+    introTimerRef.current = window.setTimeout(() => {
+      introTimerRef.current = null
+      applyRotation(0)
+      setPhase('collapsing')
+      phaseTimerRef.current = window.setTimeout(() => {
+        setPhase('collapsed')
+        introCompleted = true
+      }, COLLAPSE_MS)
+    }, INTRO_COLLAPSE_DELAY_MS)
+
+    return () => {
+      if (introTimerRef.current) {
+        window.clearTimeout(introTimerRef.current)
+        introTimerRef.current = null
+      }
     }
   }, [])
 
@@ -157,7 +196,15 @@ export function MoodOrbit({
     }
   }
 
+  function cancelIntro() {
+    if (!introTimerRef.current) return
+    window.clearTimeout(introTimerRef.current)
+    introTimerRef.current = null
+    introCompleted = true
+  }
+
   function toggleOrbit() {
+    cancelIntro()
     if (phase === 'expanding' || phase === 'collapsing') return
     clearPhaseTimer()
     stopSettle()
@@ -173,6 +220,7 @@ export function MoodOrbit({
   }
 
   function pickMood(mood: MoodId) {
+    cancelIntro()
     if (selected || phase !== 'expanded') return
     if (suppressClickRef.current) {
       suppressClickRef.current = false
@@ -186,6 +234,7 @@ export function MoodOrbit({
   }
 
   function chooseFromLibrary(mood: MoodId) {
+    cancelIntro()
     setLibraryOpen(false)
     if (selected) return
     if (phase !== 'expanded') {
@@ -201,6 +250,7 @@ export function MoodOrbit({
 
   function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
     if (phase !== 'expanded') return
+    cancelIntro()
     const target = event.target as HTMLElement
     if (target.closest('.orbit-plus') || target.closest('.orbit-more-slot')) return
     stopSettle()
@@ -344,7 +394,10 @@ export function MoodOrbit({
                 <button
                   type="button"
                   className="orbit-more-slot"
-                  onClick={() => setLibraryOpen(true)}
+                  onClick={() => {
+                    cancelIntro()
+                    setLibraryOpen(true)
+                  }}
                   aria-label="打开更多表情"
                   title="更多表情"
                   tabIndex={0}

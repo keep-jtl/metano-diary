@@ -1,5 +1,5 @@
 import { useRef, useState, type TouchEvent } from 'react'
-import type { CalendarEvent, Entry, Plan, ReportSnapshot } from '../types'
+import type { CalendarEvent, Entry, Plan, PlanCheckIn, ReportSnapshot } from '../types'
 import { dateKey, isFuture, monthGrid, shiftMonth, WEEK_CN } from '../lib/dates'
 import { eventMatchesDate, eventsOnDate } from '../lib/events'
 import { eventReportId } from '../lib/reports'
@@ -19,11 +19,13 @@ export function CalendarPage({
   events,
   today,
   reports,
+  planCenterSignal,
   onOpenDay,
   onOpenEntry,
   onSavePlan,
   onDeletePlan,
   onAddPlanTag,
+  onRemovePlanTag,
   onCheckInPlan,
   onSaveEvent,
   onDeleteEvent,
@@ -34,12 +36,14 @@ export function CalendarPage({
   events: CalendarEvent[]
   today: string
   reports: Record<string, ReportSnapshot>
+  planCenterSignal?: number
   onOpenDay: (key: string) => void
   onOpenEntry: (entry: Entry) => void
   onSavePlan: (plan: Plan) => void | Promise<void>
   onDeletePlan: (id: string) => void | Promise<void>
   onAddPlanTag: (tag: string) => void | Promise<void>
-  onCheckInPlan: (id: string, value: number) => void | Promise<void>
+  onRemovePlanTag: (tag: string) => void | Promise<void>
+  onCheckInPlan: (id: string, input: PlanCheckIn) => void | Promise<void>
   onSaveEvent: (event: CalendarEvent) => void | Promise<void>
   onDeleteEvent: (id: string) => void | Promise<void>
 }) {
@@ -88,7 +92,13 @@ export function CalendarPage({
   }
 
   const cells = monthGrid(view.year, view.monthIndex)
-  const map = new Map(entries.map((e) => [e.date, e]))
+  const entriesByDate = new Map<string, Entry[]>()
+  entries.forEach((entry) => {
+    const list = entriesByDate.get(entry.date) || []
+    list.push(entry)
+    entriesByDate.set(entry.date, list)
+  })
+  entriesByDate.forEach((list) => list.sort((a, b) => a.createdAt - b.createdAt))
   const planMarks = new Map<string, string[]>()
   plans.forEach((plan) => {
     Object.entries(plan.logs).forEach(([key, value]) => {
@@ -101,6 +111,9 @@ export function CalendarPage({
   })
   const prefix = `${view.year}-${String(view.monthIndex + 1).padStart(2, '0')}`
   const monthEntries = entries.filter((e) => e.date.startsWith(prefix))
+  const monthDays = [...new Set(monthEntries.map((e) => e.date))].sort((a, b) =>
+    b.localeCompare(a),
+  )
   const isCurrentMonth =
     view.year === todayDate.getFullYear() && view.monthIndex === todayDate.getMonth()
 
@@ -159,7 +172,8 @@ export function CalendarPage({
         <div key={prefix} className={`calendar-grid ${flip === 'none' ? '' : `flip-${flip}`}`}>
           {cells.map((cell, index) => {
             if (!cell.key || !cell.day) return <div key={index} className="cal-cell empty" />
-            const entry = map.get(cell.key)
+            const dayEntries = entriesByDate.get(cell.key) || []
+            const entry = dayEntries[dayEntries.length - 1]
             const isToday = cell.key === today
             const future = isFuture(cell.key)
             const lunar = lunarInfo(cell.key)
@@ -177,7 +191,12 @@ export function CalendarPage({
                 <span className="cal-day">{cell.day}</span>
                 <span className={`cal-lunar ${lunar.festival ? 'festival' : ''}`}>{lunar.display}</span>
                 {entry ? (
-                  <MoodFace mood={entry.mood} size={32} />
+                  <>
+                    <MoodFace mood={entry.mood} size={32} />
+                    {dayEntries.length > 1 && (
+                      <span className="cal-entry-count">{dayEntries.length}</span>
+                    )}
+                  </>
                 ) : (
                   <span className="cal-dot" />
                 )}
@@ -204,9 +223,10 @@ export function CalendarPage({
 
         <div className="calendar-summary">
           <span>
-            这个月写了 <b>{monthEntries.length}</b> 天
+            这个月写了 <b>{monthDays.length}</b> 天
+            {monthEntries.length > monthDays.length && ` · ${monthEntries.length} 条`}
           </span>
-          <span className="calendar-hint">点任意一天看日记、补记或记一个特别的日子</span>
+          <span className="calendar-hint">点任意一天看这一天的每条心情，也可以继续补记</span>
         </div>
       </section>
 
@@ -235,28 +255,43 @@ export function CalendarPage({
         plans={plans}
         planTags={planTags}
         today={today}
+        openSignal={planCenterSignal}
         onSave={onSavePlan}
         onDelete={onDeletePlan}
         onAddTag={onAddPlanTag}
+        onRemoveTag={onRemovePlanTag}
         onCheckIn={onCheckInPlan}
       />
 
-      {monthEntries.length > 0 && (
+      {monthDays.length > 0 && (
         <section className="section">
           <div className="section-head">
             <h2>这个月</h2>
-            <span className="section-hint">{monthEntries.length} 篇</span>
+            <span className="section-hint">
+              {monthDays.length} 天
+              {monthEntries.length > monthDays.length ? ` · ${monthEntries.length} 条` : ''}
+            </span>
           </div>
-          {monthEntries.slice(0, 6).map((entry) => (
-            <EntryCard key={entry.id} entry={entry} onClick={() => onOpenEntry(entry)} compact />
-          ))}
-          {monthEntries.length > 6 && (
-            <p className="list-more">还有 {monthEntries.length - 6} 篇，点日历上的日子查看</p>
+          {monthDays.slice(0, 6).map((date) => {
+            const dayEntries = entriesByDate.get(date) || []
+            const latest = dayEntries[dayEntries.length - 1]
+            return (
+              <EntryCard
+                key={date}
+                entry={latest}
+                onClick={() => onOpenEntry(latest)}
+                compact
+                showTime={dayEntries.length > 1}
+              />
+            )
+          })}
+          {monthDays.length > 6 && (
+            <p className="list-more">还有 {monthDays.length - 6} 天，点日历上的日子查看</p>
           )}
         </section>
       )}
 
-      {monthEntries.length === 0 && (
+      {monthDays.length === 0 && (
         <div className="empty-state">
           <MoodFace mood="neutral" size={64} />
           <p>这个月这里还空着。</p>
@@ -272,13 +307,17 @@ export function CalendarPage({
       {selectedKey && (
         <DayDetailSheet
           dayKey={selectedKey}
-          entry={map.get(selectedKey)}
+          entries={entriesByDate.get(selectedKey) || []}
           events={events}
           today={today}
           onClose={() => setSelectedKey(null)}
           onOpenDay={(key) => {
             setSelectedKey(null)
             onOpenDay(key)
+          }}
+          onOpenEntry={(entry) => {
+            setSelectedKey(null)
+            onOpenEntry(entry)
           }}
           onSaveEvent={onSaveEvent}
           onDeleteEvent={onDeleteEvent}

@@ -2,29 +2,42 @@ import { useEffect, useState } from 'react'
 import type {
   CalendarEvent,
   Entry,
+  EntryKind,
   LearnedCategory,
   MoodId,
   Plan,
+  PlanCheckIn,
   ReminderSetting,
   ReportSnapshot,
   TabId,
+  Todo,
 } from './types'
 import { dateKey, pad2 } from './lib/dates'
 import { db, getSetting, loadEntries, setSetting } from './lib/db'
 import { classify, learnFromCorrection } from './lib/classify'
-import { calcStreak } from './lib/stats'
 import {
   isNative,
   saveBackupNative,
   scheduleEventReminders,
   schedulePlanReminders,
   scheduleReminder,
+  scheduleTodoReminders,
 } from './lib/native'
 import { BRAND_STORY } from './lib/brand'
 import { configureSound, playUiSound } from './lib/sound'
 import { applyPreferencesToDocument, usePreferences } from './lib/prefs'
 import { birthdayToEvent } from './lib/events'
 import { ensureReports } from './lib/reports'
+import { normalizeTodo } from './lib/todos'
+import {
+  DEFAULT_KEYWORDS,
+  KEYWORDS_SEED_ADDITIONS,
+  KEYWORDS_SEED_VERSION,
+  MAX_KEYWORDS,
+  normalizeKeyword,
+  normalizeKeywords,
+} from './lib/keywords'
+import { pushBackHandler, startBackButton } from './lib/backButton'
 import { HomePage } from './pages/Home'
 import { CalendarPage } from './pages/CalendarPage'
 import { ReviewPage } from './pages/ReviewPage'
@@ -35,6 +48,8 @@ import { EntryDetail } from './components/EntryDetail'
 import { LockScreen } from './components/LockScreen'
 import { WelcomeCover } from './components/WelcomeCover'
 import { DailyQuoteCard } from './components/DailyQuote'
+import { TodoPanel } from './components/TodoPanel'
+import { KeywordPanel } from './components/KeywordPanel'
 import { dailyQuoteFor } from './lib/dailyQuotes'
 import { Modal } from './components/Modal'
 import { Icon } from './components/Icon'
@@ -43,6 +58,7 @@ type ModalState = {
   mode: 'view' | 'edit' | 'new'
   date: string
   entry?: Entry
+  entryKind?: EntryKind
   presetMood?: MoodId
   motion?: 'prev' | 'next' | 'none'
 }
@@ -76,6 +92,13 @@ export function App() {
   const [learned, setLearned] = useState<Record<string, LearnedCategory>>({})
   const [plans, setPlans] = useState<Plan[]>([])
   const [planTags, setPlanTags] = useState<string[]>([])
+  const [planCenterSignal, setPlanCenterSignal] = useState(0)
+  const [todos, setTodos] = useState<Todo[]>([])
+  const [todoOpen, setTodoOpen] = useState(false)
+  const [todoFocus, setTodoFocus] = useState<string | null>(null)
+  const [keywords, setKeywords] = useState<string[]>([...DEFAULT_KEYWORDS])
+  const [keywordOpen, setKeywordOpen] = useState(false)
+  const [keywordFocus, setKeywordFocus] = useState('')
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [reports, setReports] = useState<Record<string, ReportSnapshot>>({})
   const [reminderDue, setReminderDue] = useState(false)
@@ -108,6 +131,9 @@ export function App() {
       const storedLearned = await getSetting<Record<string, LearnedCategory>>('learned', {})
       const storedPlans = await getSetting<Plan[]>('plans', [])
       const storedPlanTags = await getSetting<string[]>('planTags', [])
+      const storedTodos = await getSetting<Todo[]>('todos', [])
+      const storedKeywords = await getSetting<string[] | undefined>('keywords', undefined)
+      const storedKeywordSeed = await getSetting<number>('keywordsSeed', 0)
       const storedEvents = await getSetting<CalendarEvent[]>('events', [])
       const storedReports = await getSetting<Record<string, ReportSnapshot>>('reports', {})
       const storedBirthday = await getSetting<{
@@ -116,6 +142,17 @@ export function App() {
         day: number
         time: string
       } | undefined>('birthday', undefined)
+      let initialKeywords = normalizeKeywords(storedKeywords)
+      if (storedKeywordSeed < KEYWORDS_SEED_VERSION) {
+        if (Array.isArray(storedKeywords)) {
+          const missing = KEYWORDS_SEED_ADDITIONS.filter((word) => !initialKeywords.includes(word))
+          if (missing.length > 0 && initialKeywords.length + missing.length <= MAX_KEYWORDS) {
+            initialKeywords = [...initialKeywords, ...missing]
+            await setSetting('keywords', initialKeywords)
+          }
+        }
+        await setSetting('keywordsSeed', KEYWORDS_SEED_VERSION)
+      }
       if (!alive) return
       setEntries(list)
       setPin(storedPin || undefined)
@@ -124,6 +161,8 @@ export function App() {
       setLearned(storedLearned || {})
       setPlans(Array.isArray(storedPlans) ? storedPlans : [])
       setPlanTags(Array.isArray(storedPlanTags) ? storedPlanTags : [])
+      setTodos(Array.isArray(storedTodos) ? storedTodos : [])
+      setKeywords(initialKeywords)
       setReports(storedReports && typeof storedReports === 'object' ? storedReports : {})
       setEvents(
         Array.isArray(storedEvents) && storedEvents.length > 0
@@ -165,8 +204,26 @@ export function App() {
 
   useEffect(() => {
     if (!loaded) return
+    return startBackButton()
+  }, [loaded])
+
+  useEffect(() => {
+    if (modal?.mode !== 'view') return
+    return pushBackHandler(() => {
+      setModal(null)
+      return true
+    })
+  }, [modal])
+
+  useEffect(() => {
+    if (!loaded) return
     void schedulePlanReminders(plans)
   }, [loaded, plans])
+
+  useEffect(() => {
+    if (!loaded) return
+    void scheduleTodoReminders(todos)
+  }, [loaded, todos])
 
   useEffect(() => {
     if (!loaded) return
@@ -250,8 +307,8 @@ export function App() {
     return list
   }
 
-  const todayEntry = entries.find((e) => e.date === today)
-  const streak = calcStreak(entries)
+  const todayEntries = entries.filter((e) => e.date === today)
+  const todayEntry = todayEntries[0]
   const detailIndex = modal?.entry
     ? entries.findIndex((e) => e.id === modal.entry!.id)
     : -1
@@ -263,6 +320,11 @@ export function App() {
     const target = TABS.findIndex((item) => item.id === next)
     setTabMotion(target >= current ? 'forward' : 'back')
     setTab(next)
+  }
+
+  function openPlanCenter() {
+    if (tab !== 'calendar') switchTab('calendar')
+    setPlanCenterSignal((value) => value + 1)
   }
 
   function flipDetail(direction: 'prev' | 'next') {
@@ -277,16 +339,22 @@ export function App() {
 
   function openDay(date: string) {
     playUiSound('open')
-    const existing = entries.find((e) => e.date === date)
-    if (existing) setModal({ mode: 'view', date, entry: existing })
-    else setModal({ mode: 'new', date })
+    setModal({ mode: 'new', date })
   }
 
   function startToday(mood?: MoodId) {
     playUiSound('open')
-    const existing = entries.find((e) => e.date === today)
-    if (existing) setModal({ mode: 'edit', date: today, entry: existing, presetMood: mood })
-    else setModal({ mode: 'new', date: today, presetMood: mood })
+    const list = entries.filter((e) => e.date === today)
+    if (!list.length || mood) {
+      setModal({ mode: 'new', date: today, presetMood: mood })
+    } else {
+      setModal({ mode: 'edit', date: today, entry: list[0] })
+    }
+  }
+
+  function startReview() {
+    playUiSound('open')
+    setModal({ mode: 'new', date: today, entryKind: 'review' })
   }
 
   function backfillYesterday() {
@@ -298,11 +366,22 @@ export function App() {
 
   async function handleSave(entry: Entry) {
     const editing = Boolean(modal?.entry)
+    const dayCount = entries.filter((item) => item.date === entry.date).length
     await db.entries.put(entry)
     const list = await refresh()
     setModal(null)
     playUiSound('save')
-    showToast(editing ? '改好了。' : '记下了。今天也被好好收好了。')
+    showToast(
+      editing
+        ? entry.kind === 'review'
+          ? '复盘改好了。'
+          : '改好了。'
+        : entry.kind === 'review'
+          ? '复盘收好了。'
+          : dayCount > 0
+            ? '又记下一条。今天的不同心情都留住了。'
+            : '记下了。今天也被好好收好了。',
+    )
     if (entry.date === today) {
       setJustSaved(entry.date)
       window.setTimeout(() => setJustSaved(''), 1500)
@@ -319,7 +398,7 @@ export function App() {
     const list = await refresh()
     setModal(null)
     playUiSound('delete')
-    showToast('这一天删掉了。')
+    showToast('这一条删掉了。')
     void scheduleReminder(
       reminder.enabled,
       reminder.time,
@@ -390,6 +469,83 @@ export function App() {
     showToast('计划删掉了。')
   }
 
+  function openTodos(focusId?: string) {
+    playUiSound('open')
+    setTodoFocus(focusId || null)
+    setTodoOpen(true)
+  }
+
+  function openKeywords(word?: string) {
+    playUiSound('open')
+    setKeywordFocus(word || '')
+    setKeywordOpen(true)
+  }
+
+  async function handleAddKeyword(word: string): Promise<boolean> {
+    const clean = normalizeKeyword(word)
+    if (!clean) return false
+    if (keywords.includes(clean)) {
+      showToast(`「${clean}」已经在专属词里了。`)
+      return false
+    }
+    if (keywords.length >= MAX_KEYWORDS) {
+      showToast(`最多 ${MAX_KEYWORDS} 个专属词，先删一个再加。`)
+      return false
+    }
+    const next = [...keywords, clean]
+    await setSetting('keywords', next)
+    setKeywords(next)
+    playUiSound('save')
+    showToast(`专属词「${clean}」加好了。`)
+    return true
+  }
+
+  async function handleRemoveKeyword(word: string) {
+    if (!keywords.includes(word)) return
+    const next = keywords.filter((item) => item !== word)
+    await setSetting('keywords', next)
+    setKeywords(next)
+    playUiSound('delete')
+    showToast(`「${word}」从专属词里删了，日记原文没动。`)
+  }
+
+  async function handleSaveTodo(todo: Todo) {
+    const nextTodo = normalizeTodo(todo)
+    const next = todos.some((item) => item.id === nextTodo.id)
+      ? todos.map((item) => (item.id === nextTodo.id ? nextTodo : item))
+      : [...todos, nextTodo]
+    await setSetting('todos', next)
+    setTodos(next)
+    playUiSound('save')
+    showToast(todos.some((item) => item.id === nextTodo.id) ? '待办改好了。' : '待办记下了。')
+  }
+
+  async function handleDeleteTodo(id: string) {
+    const next = todos.filter((item) => item.id !== id)
+    await setSetting('todos', next)
+    setTodos(next)
+    playUiSound('delete')
+    showToast('这件待办删掉了。')
+  }
+
+  async function handleToggleTodo(id: string) {
+    const next = todos.map((todo) => {
+      if (todo.id !== id) return todo
+      const done = !todo.done
+      return {
+        ...todo,
+        done,
+        completedAt: done ? Date.now() : undefined,
+        updatedAt: Date.now(),
+      }
+    })
+    await setSetting('todos', next)
+    setTodos(next)
+    const target = next.find((todo) => todo.id === id)
+    playUiSound(target?.done ? 'check' : 'tick')
+    showToast(target?.done ? '办完了，这件待办划掉了。' : '又放回待办了。')
+  }
+
   async function handleAddPlanTag(tag: string) {
     const clean = tag.trim().slice(0, 8)
     if (!clean || planTags.includes(clean)) return
@@ -397,6 +553,16 @@ export function App() {
     await setSetting('planTags', next)
     setPlanTags(next)
     showToast(`标签「${clean}」加好了。`)
+  }
+
+  async function handleRemovePlanTag(tag: string) {
+    const clean = tag.trim().slice(0, 8)
+    if (!clean || !planTags.includes(clean)) return
+    const next = planTags.filter((item) => item !== clean)
+    await setSetting('planTags', next)
+    setPlanTags(next)
+    playUiSound('delete')
+    showToast(`标签「${clean}」从列表里删掉了，已经建好的计划不受影响。`)
   }
 
   async function handleSaveEvent(event: CalendarEvent) {
@@ -421,19 +587,43 @@ export function App() {
     showToast('这个日子删掉了。')
   }
 
-  async function handleCheckInPlan(id: string, value: number) {
+  async function handleCheckInPlan(id: string, input: PlanCheckIn) {
+    const date = input.date || today
+    const value = input.status === 'missed' ? 0 : Math.max(0, Math.round(Number(input.value) || 0))
     const next = plans.map((plan) => {
       if (plan.id !== id) return plan
       const logs = { ...plan.logs }
-      if (value > 0) logs[today] = value
-      else delete logs[today]
-      return { ...plan, logs, updatedAt: Date.now() }
+      const records = { ...(plan.records || {}) }
+      if (input.clear) {
+        delete logs[date]
+        delete records[date]
+        return { ...plan, logs, records, updatedAt: Date.now() }
+      }
+      if (value > 0) logs[date] = value
+      else delete logs[date]
+      const previous = records[date]
+      records[date] = {
+        status: input.status,
+        value,
+        note: input.note?.trim() || undefined,
+        mood: input.mood || undefined,
+        createdAt: previous?.createdAt || Date.now(),
+        updatedAt: Date.now(),
+      }
+      return { ...plan, logs, records, updatedAt: Date.now() }
     })
     await setSetting('plans', next)
     setPlans(next)
-    playUiSound(value > 0 ? 'check' : 'tick')
-    if (value <= 0) showToast('撤销了今天的打卡。')
-    else if (next.some((plan) => plan.id === id && plan.kind === 'habit')) showToast('今天做到了。')
+    playUiSound(input.clear ? 'tick' : input.status === 'missed' ? 'tick' : 'check')
+    showToast(
+      input.clear
+        ? '撤销了今天的记录。'
+        : input.status === 'done'
+          ? '今天做到了，记下来了。'
+          : input.status === 'partial'
+            ? '记下了，做一部分也算数。'
+            : '今天没做到，也如实记下了。',
+    )
   }
 
   async function handleExport() {
@@ -444,7 +634,7 @@ export function App() {
       entries,
       plans,
       brandStory: BRAND_STORY,
-      settings: { reminder, learned, planTags, events },
+      settings: { reminder, learned, planTags, events, todos, keywords },
     }
     const json = JSON.stringify(payload, null, 2)
     const fileName = `Metano-备份-${today}.json`
@@ -477,7 +667,9 @@ export function App() {
         plans?: Plan[]
         settings?: {
           planTags?: string[]
+          keywords?: string[]
           events?: CalendarEvent[]
+          todos?: Todo[]
           birthday?: { calendar: 'solar' | 'lunar'; month: number; day: number; time?: string }
         }
       }
@@ -495,11 +687,18 @@ export function App() {
           startDate: p.startDate || today,
           color: p.color || '#F2C94C',
         }))
-      if (valid.length === 0 && validPlans.length === 0) throw new Error('empty')
+      const validTodos = (Array.isArray(data.settings?.todos) ? data.settings.todos : [])
+        .filter((todo) => todo && typeof todo.id === 'string' && typeof todo.title === 'string')
+        .map((todo) => normalizeTodo(todo))
+      if (valid.length === 0 && validPlans.length === 0 && validTodos.length === 0) throw new Error('empty')
       if (valid.length > 0) await db.entries.bulkPut(valid)
       if (validPlans.length > 0) {
         await setSetting('plans', validPlans)
         setPlans(validPlans)
+      }
+      if (validTodos.length > 0) {
+        await setSetting('todos', validTodos)
+        setTodos(validTodos)
       }
       const importedTags = [
         ...(Array.isArray(data.settings?.planTags) ? data.settings.planTags : []),
@@ -510,6 +709,18 @@ export function App() {
       if (newTags.length > 0) {
         await setSetting('planTags', mergedTags)
         setPlanTags(mergedTags)
+      }
+      const importedKeywords = Array.isArray(data.settings?.keywords)
+        ? data.settings.keywords
+            .filter((word): word is string => typeof word === 'string')
+            .map((word) => normalizeKeyword(word))
+            .filter(Boolean)
+        : []
+      const mergedKeywords = [...new Set([...keywords, ...importedKeywords])].slice(0, MAX_KEYWORDS)
+      const addedKeywords = mergedKeywords.filter((word) => !keywords.includes(word))
+      if (addedKeywords.length > 0) {
+        await setSetting('keywords', mergedKeywords)
+        setKeywords(mergedKeywords)
       }
       const importedEvents = (Array.isArray(data.settings?.events) ? data.settings.events : [])
         .filter(
@@ -559,7 +770,7 @@ export function App() {
       await db.settings.delete('reports')
       setReports({})
       await refresh()
-      showToast(`导入了 ${valid.length} 篇日记${validPlans.length ? `、${validPlans.length} 个计划` : ''}。`)
+      showToast(`导入了 ${valid.length} 篇日记${validPlans.length ? `、${validPlans.length} 个计划` : ''}${validTodos.length ? `、${validTodos.length} 个待办` : ''}。`)
     } catch {
       showToast('导入失败，这个文件不是 Metano 的备份。')
     }
@@ -569,13 +780,18 @@ export function App() {
     await db.entries.clear()
     await db.settings.delete('plans')
     await db.settings.delete('planTags')
+    await db.settings.delete('todos')
+    await db.settings.delete('keywords')
+    await db.settings.delete('keywordsSeed')
     await db.settings.delete('reports')
     setPlans([])
     setPlanTags([])
+    setTodos([])
+    setKeywords([...DEFAULT_KEYWORDS])
     setReports({})
     await refresh()
     setModal(null)
-    showToast('日记和计划都清空了。')
+    showToast('日记、计划和待办都清空了。')
   }
 
   function unlock() {
@@ -631,8 +847,9 @@ export function App() {
         <HomePage
           today={today}
           entry={todayEntry}
+          todayCount={todayEntries.length}
           entries={entries}
-          streak={streak}
+          todos={todos}
           reminderDue={reminderDue}
           onDismissReminder={() => {
             localStorage.setItem('dd-reminder-dismissed', today)
@@ -640,6 +857,8 @@ export function App() {
           }}
           onStart={startToday}
           onOpen={(entry) => setModal({ mode: 'view', date: entry.date, entry })}
+          onOpenTodos={() => openTodos()}
+          onToggleTodo={handleToggleTodo}
           onBackfillYesterday={backfillYesterday}
           celebrate={justSaved === today}
           orbitMoods={prefs.orbitMoods}
@@ -654,11 +873,13 @@ export function App() {
           events={events}
           today={today}
           reports={reports}
+          planCenterSignal={planCenterSignal}
           onOpenDay={openDay}
           onOpenEntry={(entry) => setModal({ mode: 'view', date: entry.date, entry })}
           onSavePlan={handleSavePlan}
           onDeletePlan={handleDeletePlan}
           onAddPlanTag={handleAddPlanTag}
+          onRemovePlanTag={handleRemovePlanTag}
           onCheckInPlan={handleCheckInPlan}
           onSaveEvent={handleSaveEvent}
           onDeleteEvent={handleDeleteEvent}
@@ -668,15 +889,29 @@ export function App() {
       {tab === 'review' && (
         <ReviewPage
           entries={entries}
+          plans={plans}
+          todos={todos}
+          keywords={keywords}
           today={today}
           onOpenEntry={(entry) => setModal({ mode: 'view', date: entry.date, entry })}
+          onNewReview={startReview}
+          onOpenTodos={() => openTodos()}
+          onOpenKeywords={() => openKeywords()}
+          onOpenPlans={openPlanCenter}
         />
       )}
 
       {tab === 'search' && (
         <SearchPage
           entries={entries}
+          plans={plans}
+          todos={todos}
+          keywords={keywords}
+          today={today}
           onOpenEntry={(entry) => setModal({ mode: 'view', date: entry.date, entry })}
+          onOpenTodo={(id) => openTodos(id)}
+          onToggleTodo={handleToggleTodo}
+          onOpenPlans={openPlanCenter}
         />
       )}
 
@@ -709,6 +944,35 @@ export function App() {
         ))}
       </nav>
 
+      <TodoPanel
+        open={todoOpen}
+        todos={todos}
+        today={today}
+        focusId={todoFocus}
+        onFocusConsumed={() => setTodoFocus(null)}
+        onClose={() => {
+          setTodoOpen(false)
+          setTodoFocus(null)
+        }}
+        onSave={handleSaveTodo}
+        onDelete={handleDeleteTodo}
+        onToggle={handleToggleTodo}
+      />
+
+      <KeywordPanel
+        open={keywordOpen}
+        keywords={keywords}
+        entries={entries}
+        initialKeyword={keywordFocus}
+        onClose={() => {
+          setKeywordOpen(false)
+          setKeywordFocus('')
+        }}
+        onOpenEntry={(entry) => setModal({ mode: 'view', date: entry.date, entry })}
+        onAddKeyword={handleAddKeyword}
+        onRemoveKeyword={handleRemoveKeyword}
+      />
+
       <Modal open={modal?.mode === 'view'} onClose={() => setModal(null)}>
         {modal?.entry && (
           <EntryDetail
@@ -733,8 +997,10 @@ export function App() {
           <Composer
             date={modal.date}
             initial={modal.entry}
+            initialKind={modal.entryKind}
             learned={learned}
             presetMood={modal.presetMood}
+            dayEntryCount={entries.filter((item) => item.date === modal.date).length}
             onSave={handleSave}
             onCancel={() => setModal(null)}
           />

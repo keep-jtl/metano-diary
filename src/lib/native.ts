@@ -2,15 +2,17 @@ import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { Share } from '@capacitor/share'
-import type { CalendarEvent, Plan } from '../types'
+import type { CalendarEvent, Plan, Todo } from '../types'
 import { addDays } from './birthday'
 import { eventOccurrences } from './events'
+import { todoDateTime } from './todos'
 import {
   planComplete,
   planDoneToday,
   planDueOnDate,
   planFrequency,
   planIntervalDays,
+  planReadingUnit,
   planWeeklyDoneOn,
   planWeeklyTarget,
 } from './plans'
@@ -28,6 +30,8 @@ const PLAN_REMINDER_IDS = Array.from(
 const BIRTHDAY_REMINDER_IDS = [3001, 3002, 3003, 3004]
 const EVENT_REMINDER_BASE = 5000
 const EVENT_REMINDER_IDS = Array.from({ length: 100 }, (_, index) => EVENT_REMINDER_BASE + index)
+const TODO_REMINDER_BASE = 7000
+const TODO_REMINDER_IDS = Array.from({ length: 100 }, (_, index) => TODO_REMINDER_BASE + index)
 
 async function notificationsAllowed(): Promise<boolean> {
   const permission = await LocalNotifications.checkPermissions()
@@ -144,7 +148,7 @@ export async function schedulePlanReminders(plans: Plan[]): Promise<void> {
           title: 'Metano · 计划提醒',
           body:
             plan.kind === 'reading'
-              ? `「${plan.title}」今天还差 ${plan.dailyTarget} 页左右，抽一点时间就好。`
+              ? `「${plan.title}」今天还差 ${plan.dailyTarget} ${planReadingUnit(plan)}左右，抽一点时间就好。`
               : frequency === 'weekly'
                 ? `「${plan.title}」本周目标 ${planWeeklyTarget(plan)} 次，抽一点时间完成一次。`
                 : frequency === 'custom'
@@ -244,6 +248,45 @@ export async function scheduleEventReminders(events: CalendarEvent[]): Promise<v
   }
 }
 
+
+/**
+ * 待办只排“有日期、开了提醒、还没完成”的未来条目。
+ * 没填时间按当天 09:00；已过期的条目不补发通知。
+ */
+export async function scheduleTodoReminders(todos: Todo[]): Promise<void> {
+  if (!isNative) return
+  try {
+    await LocalNotifications.cancel({
+      notifications: TODO_REMINDER_IDS.map((id) => ({ id })),
+    })
+  } catch {
+    /* 没有已排的通知时取消会报错，忽略即可 */
+  }
+
+  const active = todos
+    .filter((todo) => !todo.done && todo.reminder && todo.dueDate)
+    .map((todo) => ({ todo, at: todoDateTime(todo) }))
+    .filter((item): item is { todo: Todo; at: Date } => Boolean(item.at))
+    .filter((item) => item.at.getTime() > Date.now())
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .slice(0, TODO_REMINDER_IDS.length)
+  if (active.length === 0) return
+
+  try {
+    if (!(await notificationsAllowed())) return
+    await LocalNotifications.schedule({
+      notifications: active.map((item, index) => ({
+        id: TODO_REMINDER_BASE + index,
+        title: 'Metano · 待办提醒',
+        body: `「${item.todo.title}」到点了，记得去办。`,
+        isExactNotification: false,
+        schedule: { at: item.at, allowWhileIdle: true },
+      })),
+    })
+  } catch (error) {
+    console.warn('scheduleTodoReminders failed', error)
+  }
+}
 
 export async function saveBackupNative(fileName: string, json: string): Promise<void> {
   const result = await Filesystem.writeFile({

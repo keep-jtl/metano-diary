@@ -1479,6 +1479,21 @@ html[data-theme="dark"] .streak-badge.active {
   border-color: #514029;
 }
 
+html[data-theme="dark"] .spark-card-icon,
+html[data-theme="dark"] .spark-hero-flame {
+  background: rgba(246, 200, 76, 0.12);
+  color: #f0b45b;
+}
+
+html[data-theme="dark"] .spark-card-head em,
+html[data-theme="dark"] .spark-card-date,
+html[data-theme="dark"] .spark-day.has,
+html[data-theme="dark"] .spark-date-chip {
+  color: #efd18d;
+  background: #2a2318;
+  border-color: #514029;
+}
+
 html[data-theme="dark"] .reminder-banner {
   color: #efd18d;
   border-color: #4e3f26;
@@ -1495,6 +1510,23 @@ html[data-theme="dark"] .cal-cell.today {
 html[data-theme="dark"] .cal-cell.birthday {
   background: #2c211b;
   border-color: #6b4a34;
+}
+
+html[data-theme="dark"] .cal-entry-count {
+  background: #4a3b26;
+  color: #f0d8a8;
+}
+
+html[data-theme="dark"] .composer-append-hint {
+  background: #2b251d;
+  border-color: #5b4b31;
+  color: #d8bd8d;
+}
+
+html[data-theme="dark"] .composer-kind-hint {
+  background: #23201c;
+  border-color: var(--line);
+  color: var(--muted);
 }
 
 html[data-theme="dark"] .mood-sense {
@@ -1659,6 +1691,75 @@ html[data-theme="dark"] .plan-preset-add.on,
 html[data-theme="dark"] .plan-toggle.on {
   background: #2e2717;
   color: #f2d895;
+}
+
+html[data-theme="dark"] .plan-tag-guide {
+  background: var(--card);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .plan-tag-guide-dot {
+  background: #514029;
+}
+
+html[data-theme="dark"] .plan-tag-guide-dot.done {
+  background: #8a6f3f;
+}
+
+html[data-theme="dark"] .plan-tag-guide-dot.active {
+  background: var(--ink);
+}
+
+html[data-theme="dark"] .plan-tag-guide-next {
+  color: var(--bg);
+}
+
+html[data-theme="dark"] .plan-tag-guide-restart {
+  color: #c8a878;
+}
+
+html[data-theme="dark"] .plan-tag-guide-metric {
+  border-top-color: var(--line);
+  color: #c8a878 !important;
+}
+
+html[data-theme="dark"] .plan-smart-card,
+html[data-theme="dark"] .plan-tag-sense,
+html[data-theme="dark"] .plan-check-slots {
+  border-color: #5a4a2c;
+  background: #2a251b;
+}
+
+html[data-theme="dark"] .plan-smart-icon {
+  background: #3d3320;
+  color: #e3c27c;
+}
+
+html[data-theme="dark"] .plan-smart-head b,
+html[data-theme="dark"] .plan-tag-sense b {
+  color: #f2d895;
+}
+
+html[data-theme="dark"] .plan-smart-main > p,
+html[data-theme="dark"] .plan-smart-hint,
+html[data-theme="dark"] .plan-tag-sense p,
+html[data-theme="dark"] .plan-tag-sense > div > span,
+html[data-theme="dark"] .plan-smart-copy,
+html[data-theme="dark"] .plan-tag-smart-copy {
+  color: #b9aa8c !important;
+}
+
+html[data-theme="dark"] .plan-smart-apply {
+  color: #1d1915;
+}
+
+html[data-theme="dark"] .plan-check-slots > span {
+  color: #b9aa8c;
+}
+
+html[data-theme="dark"] .plan-check-slots em {
+  background: #3d3320;
+  color: #e3c27c;
 }
 
 html[data-theme="dark"] .brand-line,

@@ -1,26 +1,28 @@
 import type { Entry, MoodId } from '../types'
 import { MOODS } from './moods'
+import { familyMoodOfEntry } from './moodSense'
 import { isNoiseWord, segmentWords } from './classify'
 import { dateKey, parseKey } from './dates'
 
-export function calcStreak(entries: Entry[]): number {
-  const dates = new Set(entries.map((e) => e.date))
-  let cursor = parseKey(dateKey())
-  if (!dates.has(dateKey(cursor))) {
-    cursor = new Date(cursor.getTime() - 86400000)
+export function sparkDays(entries: Entry[]): string[] {
+  const days = new Set<string>()
+  for (const entry of entries) {
+    if (entry.date) days.add(entry.date)
   }
-  let streak = 0
-  while (dates.has(dateKey(cursor)) && streak < 4000) {
-    streak += 1
-    cursor = new Date(cursor.getTime() - 86400000)
-  }
-  return streak
+  return [...days].sort((a, b) => a.localeCompare(b))
+}
+
+export function sparkCount(entries: Entry[]): number {
+  return sparkDays(entries).length
 }
 
 export function countByMood(entries: Entry[]): Record<MoodId, number> {
   const result = {} as Record<MoodId, number>
   for (const m of MOODS) result[m.id] = 0
-  for (const e of entries) result[e.mood] = (result[e.mood] || 0) + 1
+  for (const e of entries) {
+    const mood = familyMoodOfEntry(e)
+    result[mood] = (result[mood] || 0) + 1
+  }
   return result
 }
 

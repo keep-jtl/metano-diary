@@ -1,5 +1,5 @@
 import type { Entry } from '../types'
-import { dateKey, daysAgoLabel, formatCn, formatDotDate, weekdayCn } from '../lib/dates'
+import { dateKey, daysAgoLabel, formatClock, formatCn, formatDotDate, weekdayCn } from '../lib/dates'
 import { formatDuration } from '../lib/audio'
 import { MoodFace } from './MoodFace'
 import { Icon } from './Icon'
@@ -10,6 +10,7 @@ export function EntryCard({
   onClick,
   terms = [],
   showAll = false,
+  showTime = false,
   compact = false,
   celebrate = false,
 }: {
@@ -17,6 +18,7 @@ export function EntryCard({
   onClick?: () => void
   terms?: string[]
   showAll?: boolean
+  showTime?: boolean
   compact?: boolean
   celebrate?: boolean
 }) {
@@ -31,7 +33,15 @@ export function EntryCard({
         <div className="entry-heading">
           <div className="entry-date">
             {formatCn(entry.date)} <span>{weekdayCn(entry.date)}</span>
-            {entry.date !== dateKey() && <em>{daysAgoLabel(entry.date)}</em>}
+            {showTime ? (
+              <em>
+                {entry.date === dateKey()
+                  ? formatClock(entry.createdAt)
+                  : `${daysAgoLabel(entry.date)} · ${formatClock(entry.createdAt)}`}
+              </em>
+            ) : (
+              entry.date !== dateKey() && <em>{daysAgoLabel(entry.date)}</em>
+            )}
           </div>
           <div className="entry-category">
             {entry.category.l1}
@@ -47,6 +57,15 @@ export function EntryCard({
         <p className={`entry-text ${showAll ? '' : 'clamp-3'}`}>
           <Highlight text={entry.text} terms={terms} />
         </p>
+      )}
+
+      {entry.note && (
+        <div className="entry-note">
+          <span>备注</span>
+          <p className={showAll ? '' : 'clamp-2'}>
+            <Highlight text={entry.note} terms={terms} />
+          </p>
+        </div>
       )}
 
       {entry.progress && (

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Entry, ReminderSetting } from '../types'
-import { calcStreak } from '../lib/stats'
+import { sparkCount } from '../lib/stats'
 import { dateKey, fullCn, parseKey } from '../lib/dates'
 import { MoodFace } from '../components/MoodFace'
 import { Icon } from '../components/Icon'
@@ -62,7 +62,7 @@ export function SettingsPage({
   const fileRef = useRef<HTMLInputElement>(null)
   const prefs = usePreferences()
 
-  const streak = calcStreak(entries)
+  const sparks = sparkCount(entries)
   const firstDate = entries.length > 0 ? entries[entries.length - 1].date : null
   const days = useMemo(() => {
     if (!firstDate) return 0
@@ -125,7 +125,7 @@ export function SettingsPage({
           <div className="profile-name">Metano</div>
           <div className="profile-id">只属于你的小角落</div>
           <div className="profile-meta">
-            {entries.length > 0 ? `第 ${days} 天 · ${entries.length} 篇 · 连续 ${streak} 天` : '还没有开始'}
+            {entries.length > 0 ? `第 ${days} 天 · ${entries.length} 篇 · 火花 ${sparks} 个` : '还没有开始'}
           </div>
         </div>
       </section>
@@ -249,7 +249,7 @@ export function SettingsPage({
           </div>
           <div className="setting-main">
             <div className="setting-title">清空数据</div>
-            <div className="setting-sub">删掉所有日记和计划，不可恢复</div>
+            <div className="setting-sub">删掉所有日记、计划和待办，不可恢复</div>
           </div>
           <Icon name="right" size={18} />
         </button>
@@ -283,7 +283,7 @@ export function SettingsPage({
           </div>
           <div className="setting-main">
             <div className="setting-title">版本</div>
-            <div className="setting-sub">0.7.1 · 本地存储，不上传</div>
+            <div className="setting-sub">0.7.23 · 本地存储，不上传</div>
           </div>
         </div>
       </div>
@@ -341,7 +341,7 @@ export function SettingsPage({
       </Modal>
 
       <Modal open={confirmClear} onClose={() => setConfirmClear(false)}>
-        <h2 className="modal-title">清空所有日记和计划？</h2>
+        <h2 className="modal-title">清空所有日记、计划和待办？</h2>
         <p className="modal-sub">这个操作不可恢复。建议先导出一份备份。</p>
         <div className="modal-actions">
           <button type="button" className="btn-secondary" onClick={() => setConfirmClear(false)}>
@@ -374,7 +374,7 @@ export function SettingsPage({
           <MoodFace mood="anxious" size={34} />
           <MoodFace mood="angry" size={34} />
         </div>
-        <p className="about-version">版本 0.7.1</p>
+        <p className="about-version">版本 0.7.23</p>
         <button type="button" className="btn-primary" onClick={() => setAboutOpen(false)}>
           知道了
         </button>

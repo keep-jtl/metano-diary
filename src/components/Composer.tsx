@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Entry, EntryAudio, EntryPlace, LearnedCategory, MoodId } from '../types'
+import type { Entry, EntryAudio, EntryKind, EntryPlace, LearnedCategory, MoodId } from '../types'
 import { MOOD_BY_ID } from '../lib/moods'
 import { formatCn, parseKey, weekdayCn } from '../lib/dates'
 import { classify } from '../lib/classify'
 import { compressImage } from '../lib/image'
 import { newId } from '../lib/db'
 import { blobToDataUrl, formatDuration, preferredAudioMime } from '../lib/audio'
-import { locateCurrentPlace } from '../lib/location'
+import { geolocationPermissionState, locateCurrentPlace, LocationError, type LocationFailure } from '../lib/location'
 import { senseMood } from '../lib/moodSense'
 import { playUiSound } from '../lib/sound'
 import { getPreferences, savePreferences } from '../lib/prefs'
+import { pushBackHandler } from '../lib/backButton'
 import { MoodPicker } from './MoodPicker'
 import { MoodLibrary } from './MoodLibrary'
+import { Modal } from './Modal'
 import { Icon } from './Icon'
 
 const MAX_RECORD_SECONDS = 180
@@ -32,40 +34,118 @@ export function promptForDate(date: string): string {
   return PROMPTS[index]
 }
 
+const LOCATION_ISSUE_COPY: Record<LocationFailure, { title: string; body: string }> = {
+  permission: {
+    title: '定位权限还没开',
+    body: 'Metano 现在拿不到位置权限。请在手机设置里允许 Metano 使用位置，再回来点“重新定位”。不用退出这条日记。',
+  },
+  unavailable: {
+    title: '手机定位还没有开',
+    body: '手机的定位开关现在是关的。打开定位后，回到这一页点“重新定位”，会重新取一次当前位置，不用重进 App。',
+  },
+  timeout: {
+    title: '这次定位超时了',
+    body: '可能是室内信号弱。走到窗边或室外后再点“重新定位”，也可以先手动写“家、学校、公司”。',
+  },
+  unsupported: {
+    title: '这个设备不支持定位',
+    body: '可以继续手动填写地点，不影响保存这条日记。',
+  },
+  unknown: {
+    title: '没有拿到位置',
+    body: '请检查手机定位开关和 Metano 的定位权限，再点“重新定位”。',
+  },
+}
+
 export function Composer({
   date,
   initial,
+  initialKind,
   learned,
   presetMood,
+  dayEntryCount = 0,
   onSave,
   onCancel,
 }: {
   date: string
   initial?: Entry
+  initialKind?: EntryKind
   learned: Record<string, LearnedCategory>
   presetMood?: MoodId
+  dayEntryCount?: number
   onSave: (entry: Entry) => void
   onCancel: () => void
 }) {
+  const kind: EntryKind =
+    initial?.kind === 'review' ? 'review' : initialKind === 'review' ? 'review' : 'diary'
   const [mood, setMood] = useState<MoodId | null>(initial?.mood || presetMood || null)
   const [moodTouched, setMoodTouched] = useState(Boolean(initial?.mood || presetMood))
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [text, setText] = useState(initial?.text || '')
+  const [note, setNote] = useState(initial?.note || '')
   const [progress, setProgress] = useState(initial?.progress || '')
   const [photos, setPhotos] = useState<string[]>(initial?.photos || [])
   const [place, setPlace] = useState<EntryPlace | undefined>(initial?.place)
   const [audio, setAudio] = useState<EntryAudio | undefined>(initial?.audio)
   const [locating, setLocating] = useState(false)
+  const [locationIssue, setLocationIssue] = useState<LocationFailure | null>(null)
   const [recording, setRecording] = useState(false)
   const [recordSeconds, setRecordSeconds] = useState(0)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [leaveConfirm, setLeaveConfirm] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const chunksRef = useRef<Blob[]>([])
   const recordStartedRef = useRef(0)
+  const additional = !initial && kind !== 'review' && dayEntryCount > 0
+  const baseline = useMemo(
+    () => ({
+      mood: initial?.mood || presetMood || null,
+      text: initial?.text || '',
+      note: initial?.note || '',
+      progress: initial?.progress || '',
+      photos: initial?.photos || [],
+      place: initial?.place?.label || '',
+      audio: initial?.audio?.dataUrl || '',
+    }),
+    [initial, presetMood],
+  )
+  const dirty = useMemo(
+    () =>
+      mood !== baseline.mood ||
+      text !== baseline.text ||
+      note !== baseline.note ||
+      progress !== baseline.progress ||
+      photos.length !== baseline.photos.length ||
+      photos.some((photo, index) => photo !== baseline.photos[index]) ||
+      (place?.label || '') !== baseline.place ||
+      (audio?.dataUrl || '') !== baseline.audio,
+    [mood, baseline, text, note, progress, photos, place, audio],
+  )
+  const dirtyRef = useRef(dirty)
+  const leaveConfirmRef = useRef(leaveConfirm)
+  const cancelRef = useRef(onCancel)
+  dirtyRef.current = dirty
+  leaveConfirmRef.current = leaveConfirm
+  cancelRef.current = onCancel
+
+  useEffect(() => {
+    return pushBackHandler(() => {
+      if (leaveConfirmRef.current) {
+        setLeaveConfirm(false)
+        return true
+      }
+      if (!dirtyRef.current) {
+        cancelRef.current()
+        return true
+      }
+      setLeaveConfirm(true)
+      return true
+    })
+  }, [])
 
   useEffect(() => {
     if (!recording) return
@@ -125,11 +205,17 @@ export function Composer({
 
   async function handleLocate() {
     setError('')
+    setLocationIssue(null)
     setLocating(true)
     try {
+      const permission = await geolocationPermissionState()
+      if (permission === 'denied') {
+        setLocationIssue('permission')
+        return
+      }
       setPlace(await locateCurrentPlace())
-    } catch {
-      setError('没拿到位置权限。可以手动写“家、学校、公司”。')
+    } catch (e) {
+      setLocationIssue(e instanceof LocationError ? e.reason : 'unknown')
     } finally {
       setLocating(false)
     }
@@ -219,7 +305,9 @@ export function Composer({
       id: initial?.id || newId(),
       date,
       mood: finalMood,
+      kind: kind === 'review' ? 'review' : undefined,
       text: text.trim(),
+      note: note.trim() || undefined,
       progress: progress.trim() || undefined,
       photos,
       place: cleanPlace,
@@ -238,12 +326,44 @@ export function Composer({
           <div className="sheet-date">
             {formatCn(date)} {weekdayCn(date)}
           </div>
-          <h2>{initial ? '编辑这一天' : '留一笔'}</h2>
+          <h2>
+            {initial
+              ? kind === 'review'
+                ? '编辑复盘'
+                : dayEntryCount > 1
+                  ? '编辑这一条'
+                  : '编辑这一天'
+              : kind === 'review'
+                ? '写复盘'
+                : additional
+                  ? '再记一条'
+                  : '留一笔'}
+          </h2>
         </div>
-        <button type="button" className="icon-btn" onClick={onCancel} aria-label="关闭">
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => {
+            if (dirtyRef.current) setLeaveConfirm(true)
+            else onCancel()
+          }}
+          aria-label="关闭"
+        >
           <Icon name="close" size={22} />
         </button>
       </div>
+
+      {kind === 'review' && (
+        <p className="composer-kind-hint">
+          这一页只放复盘，不会混进当天的日记；写完后在「回顾」和「搜索」里单独标出来。
+        </p>
+      )}
+
+      {additional && (
+        <p className="composer-append-hint">
+          这一天已经记了 {dayEntryCount} 条。这次会新增一条，不会覆盖原来的记录。
+        </p>
+      )}
 
       <div className="field-label">今天的心情</div>
       <MoodPicker
@@ -311,28 +431,51 @@ export function Composer({
       )}
 
       <div className="field-label">
-        {promptForDate(date)}
-        <span className="optional">一句话就够</span>
+        {kind === 'review' ? '这次复盘想留下什么？' : promptForDate(date)}
+        <span className="optional">{kind === 'review' ? '可以写得完整一点' : '一句话就够'}</span>
       </div>
       <textarea
         className="text-input"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="不用写完整，想到什么写什么。"
+        placeholder={
+          kind === 'review'
+            ? '这一段时间发生了什么，学到了什么，下一次想怎么改。'
+            : '不用写完整，想到什么写什么。'
+        }
         rows={4}
       />
+
+      <div className="note-box">
+        <div className="field-label">
+          <Icon name="edit" size={15} />
+          备注
+          <span className="optional">正文之外，选填</span>
+        </div>
+        <textarea
+          className="text-input text-input-small"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="比如：今天怎么怎么样，或者一句不想放进正文的话。"
+          rows={2}
+        />
+      </div>
 
       <div className="progress-box">
         <div className="field-label">
           <Icon name="progress" size={16} />
-          和昨天比，有进步吗？
+          {kind === 'review' ? '下一次想改什么？' : '和昨天比，有进步吗？'}
           <span className="optional">选填</span>
         </div>
         <textarea
           className="text-input text-input-small"
           value={progress}
           onChange={(e) => setProgress(e.target.value)}
-          placeholder="哪怕只是早睡了半小时、多走了一段路。"
+          placeholder={
+            kind === 'review'
+              ? '写一条下次要记住的，不用多。'
+              : '哪怕只是早睡了半小时、多走了一段路。'
+          }
           rows={2}
         />
       </div>
@@ -445,10 +588,90 @@ export function Composer({
           </b>
         </div>
         <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>
-          收好这一天
+          {initial ? '保存修改' : additional ? '收好这一条' : '收好这一天'}
         </button>
       </div>
       {mood && <div className="mood-tip">{MOOD_BY_ID[mood].tip}</div>}
+
+      {locationIssue && (
+        <Modal open onClose={() => setLocationIssue(null)}>
+          <div className="back-confirm">
+            <button
+              type="button"
+              className="icon-btn back-confirm-close"
+              onClick={() => setLocationIssue(null)}
+              aria-label="关闭定位提示"
+            >
+              <Icon name="close" size={18} />
+            </button>
+            <p className="sheet-eyebrow">Metano · 定位</p>
+            <h2>{LOCATION_ISSUE_COPY[locationIssue].title}</h2>
+            <p>{LOCATION_ISSUE_COPY[locationIssue].body}</p>
+            <div className="back-confirm-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setLocationIssue(null)
+                  void handleLocate()
+                }}
+              >
+                重新定位
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setLocationIssue(null)}
+              >
+                先手动填写
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {leaveConfirm && (
+        <Modal open onClose={() => setLeaveConfirm(false)}>
+          <div className="back-confirm">
+            <button
+              type="button"
+              className="icon-btn back-confirm-close"
+              onClick={() => setLeaveConfirm(false)}
+              aria-label="关闭保存提示"
+            >
+              <Icon name="close" size={18} />
+            </button>
+            <p className="sheet-eyebrow">Metano · 返回前</p>
+            <h2>这一条还没保存</h2>
+            <p>要保存后返回，还是不保存直接离开？</p>
+            <div className="back-confirm-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setLeaveConfirm(false)
+                  handleSave()
+                }}
+              >
+                保存并返回
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setLeaveConfirm(false)
+                  onCancel()
+                }}
+              >
+                不保存，返回
+              </button>
+              <button type="button" className="btn-ghost" onClick={() => setLeaveConfirm(false)}>
+                继续编辑
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

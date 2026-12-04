@@ -1,5 +1,44 @@
 import type { EntryPlace } from '../types'
 
+export type LocationFailure = 'unsupported' | 'permission' | 'unavailable' | 'timeout' | 'unknown'
+
+export class LocationError extends Error {
+  reason: LocationFailure
+
+  constructor(reason: LocationFailure, message: string) {
+    super(message)
+    this.name = 'LocationError'
+    this.reason = reason
+  }
+}
+
+function toLocationError(error: unknown): LocationError {
+  const code =
+    typeof error === 'object' && error && 'code' in error
+      ? Number((error as { code?: unknown }).code)
+      : 0
+  if (code === 1) {
+    return new LocationError('permission', '没有拿到定位权限')
+  }
+  if (code === 2) {
+    return new LocationError('unavailable', '手机定位暂时不可用')
+  }
+  if (code === 3) {
+    return new LocationError('timeout', '这次定位超时了')
+  }
+  return new LocationError('unknown', '没有拿到当前位置')
+}
+
+export async function geolocationPermissionState(): Promise<PermissionState | 'unknown'> {
+  try {
+    if (!navigator.permissions?.query) return 'unknown'
+    const status = await navigator.permissions.query({ name: 'geolocation' })
+    return status.state
+  } catch {
+    return 'unknown'
+  }
+}
+
 interface NominatimAddress {
   city?: string
   town?: string
@@ -71,13 +110,13 @@ function shortenPlace(result: NominatimResult): string {
  * 都失败时退回“当前位置”，用户可以在输入框里手动写“家/学校/公司”。
  */
 export async function locateCurrentPlace(): Promise<EntryPlace> {
-  if (!navigator.geolocation) throw new Error('这个设备不支持定位')
+  if (!navigator.geolocation) throw new LocationError('unsupported', '这个设备不支持定位')
 
   const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(resolve, reject, {
+    navigator.geolocation.getCurrentPosition(resolve, (error) => reject(toLocationError(error)), {
       enableHighAccuracy: true,
       timeout: 12000,
-      maximumAge: 60000,
+      maximumAge: 0,
     })
   })
 

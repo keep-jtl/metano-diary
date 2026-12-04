@@ -27,6 +27,13 @@ const paths: Record<string, ReactNode> = {
       <circle cx="19" cy="18" r="1.2" fill="currentColor" stroke="none" />
     </>
   ),
+  book: (
+    <>
+      <path d="M5 4.5h9a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Z" />
+      <path d="M5 17a3 3 0 0 1 3-3h9M9 8h5" />
+    </>
+  ),
+  hash: <path d="M9.5 3.5 7.5 20.5M16.5 3.5l-2 17M4 9h16M3.2 15h16" />,
   calendar: (
     <>
       <rect x="3" y="5" width="18" height="16" rx="4" />

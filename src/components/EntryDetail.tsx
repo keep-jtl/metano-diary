@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type TouchEvent } from 'react'
 import type { Entry } from '../types'
-import { formatDotDate, fullCn, weekdayCn } from '../lib/dates'
+import { formatClock, formatDotDate, fullCn, weekdayCn } from '../lib/dates'
 import { formatDuration } from '../lib/audio'
 import { MOOD_BY_ID } from '../lib/moods'
 import { L1_NAMES, subNames } from '../lib/classify'
@@ -68,7 +68,7 @@ export function EntryDetail({
           <MoodFace mood={entry.mood} size={58} />
           <div className="detail-head-text">
             <div className="detail-date">
-              {fullCn(entry.date)} <span>{weekdayCn(entry.date)}</span>
+              {fullCn(entry.date)} <span>{weekdayCn(entry.date)} · {formatClock(entry.createdAt)}</span>
             </div>
             <div className="detail-mood">
               {mood.label} · {mood.tip}
@@ -80,6 +80,15 @@ export function EntryDetail({
         </div>
 
         {entry.text && <p className="detail-text">{entry.text}</p>}
+
+        {entry.note && (
+          <div className="detail-note">
+            <span>
+              <Icon name="edit" size={14} /> 备注
+            </span>
+            <p>{entry.note}</p>
+          </div>
+        )}
 
         {entry.progress && (
           <div className="detail-progress">
@@ -216,7 +225,7 @@ export function EntryDetail({
 
         {confirmDelete && (
           <div className="confirm-box">
-            <p>确定删掉这一天吗？删了就找不回来了。</p>
+            <p>确定删掉这一条吗？删了就找不回来了。</p>
             <div className="confirm-actions">
               <button type="button" className="btn-secondary small" onClick={() => setConfirmDelete(false)}>
                 先留着

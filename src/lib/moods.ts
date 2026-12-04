@@ -74,6 +74,76 @@ export const EXTRA_MOODS: MoodDef[] = [
 
 export const ALL_MOODS: MoodDef[] = [...MOODS, ...EXTRA_MOODS]
 
+/** 扩展表情很多，但回顾和统计只按这 8 个基础心情归类。 */
+export const MOOD_FAMILY: Record<MoodId, MoodId> = {
+  happy: 'happy',
+  excited: 'excited',
+  calm: 'calm',
+  neutral: 'neutral',
+  tired: 'tired',
+  sad: 'sad',
+  anxious: 'anxious',
+  angry: 'angry',
+
+  great: 'happy',
+  good: 'happy',
+  flutter: 'happy',
+  laugh: 'happy',
+  wink: 'happy',
+  loved: 'happy',
+  shy: 'happy',
+  hehe: 'happy',
+  chuckle: 'happy',
+  kiss: 'happy',
+  joy: 'happy',
+  bashful: 'happy',
+  blush: 'happy',
+  delight: 'happy',
+  joyful: 'happy',
+
+  hyper: 'excited',
+  expect: 'excited',
+  wow: 'excited',
+
+  peace: 'calm',
+  daze: 'calm',
+  blank: 'neutral',
+  drunk: 'tired',
+
+  sleepy: 'tired',
+  decayed: 'tired',
+  dizzy: 'tired',
+
+  blue: 'sad',
+  almostcry: 'sad',
+  gloom: 'sad',
+  aggrieved: 'sad',
+
+  worry: 'anxious',
+  startled: 'anxious',
+  tangled: 'anxious',
+  horror: 'anxious',
+  shock: 'anxious',
+  awkward: 'anxious',
+
+  hmph: 'angry',
+  furious: 'angry',
+  madcute: 'angry',
+  speechless: 'angry',
+  evil: 'angry',
+  sulk: 'angry',
+  sideeye: 'angry',
+}
+
+/** 把任意表情（包括“更多”里的 42 个）归到 8 个基础心情之一。 */
+export function familyMood(id: MoodId): MoodId {
+  return MOOD_FAMILY[id] || 'neutral'
+}
+
+export function isCoreMood(id: MoodId): boolean {
+  return MOODS.some((mood) => mood.id === id)
+}
+
 export const MOOD_BY_ID: Record<MoodId, MoodDef> = ALL_MOODS.reduce(
   (acc, m) => {
     acc[m.id] = m

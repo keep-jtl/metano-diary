@@ -32,6 +32,11 @@ export function formatDotDate(key: string): string {
   return `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`
 }
 
+export function formatClock(timestamp: number): string {
+  const d = new Date(timestamp)
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
 export function greeting(): string {
   const h = new Date().getHours()
   if (h < 5) return '夜深了'

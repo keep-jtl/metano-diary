@@ -19,11 +19,18 @@ export interface EntryAudio {
   mime: string
 }
 
+/** 一条记录是日常日记，还是单独写下的复盘；旧数据缺省按日记处理。 */
+export type EntryKind = 'diary' | 'review'
+
 export interface Entry {
   id: string
   date: string
   mood: MoodId
+  /** 旧日记没有这个字段，读取时按日记处理 */
+  kind?: EntryKind
   text: string
+  /** 正文之外的补充，比如给这一条留个备注 */
+  note?: string
   progress?: string
   photos: string[]
   place?: EntryPlace
@@ -75,6 +82,7 @@ export interface BirthdaySetting {
 
 export type PlanKind = 'reading' | 'habit'
 export type PlanFrequency = 'daily' | 'weekly' | 'custom'
+export type PlanLogStatus = 'done' | 'partial' | 'missed'
 export type PlanPreset =
   | 'book'
   | 'fitness'
@@ -132,6 +140,19 @@ export interface ReportSnapshot {
   eventTitle?: string
 }
 
+export interface PlanLog {
+  /** 当天这件事做到哪一步：做到 / 做了一部分 / 今天没做到 */
+  status: PlanLogStatus
+  /** 数量记录；习惯类计划通常为 1，没做到为 0 */
+  value: number
+  /** 像日记一样写下今天做得怎么样 */
+  note?: string
+  /** 做这件事时的心情，可选；搜索时也按心情优先 */
+  mood?: MoodId
+  createdAt: number
+  updatedAt: number
+}
+
 export interface Plan {
   id: string
   title: string
@@ -139,6 +160,22 @@ export interface Plan {
   frequency?: PlanFrequency
   preset?: PlanPreset
   tag?: string
+  /** 自定义标签：具体方向，比如“英语、专业课” */
+  tagDomain?: string
+  /** 自定义标签：具体做什么，比如“单词、语法” */
+  tagDetail?: string
+  /** 自定义标签：做到什么程度算完成 */
+  tagGoal?: string
+  /** 自定义标签是智能识别出来的，不再走三问 */
+  tagSmart?: boolean
+  /** 计划背后的身份：想成为什么样的人，例如“一个把时间留给长期的人” */
+  identity?: string
+  /** 为什么开始这件事；详情页在动摇时展示 */
+  why?: string
+  /** 为了它愿意少做什么，例如“刷视频、熬夜” */
+  tradeoff?: string
+  /** 一天里的建议时段，例如 早上 / 饭后 / 睡前；只做展示，不改变计数方式 */
+  slots?: string[]
   total?: number
   dailyTarget: number
   minutes?: number
@@ -157,7 +194,37 @@ export interface Plan {
   reminderEnabled: boolean
   reminderTime: string
   startDate: string
+  /** 旧版打卡：日期 -> 数量；保留用于兼容与进度计算 */
   logs: Record<string, number>
+  /** 新版每日计划记录：日期 -> 完成状态、备注和当天心情 */
+  records?: Record<string, PlanLog>
+  createdAt: number
+  updatedAt: number
+}
+
+export interface PlanCheckIn {
+  /** 默认今天；计划本里只记录今天 */
+  date?: string
+  status: PlanLogStatus
+  value: number
+  note?: string
+  mood?: MoodId
+  /** 撤销当天记录（只给快捷打卡用） */
+  clear?: boolean
+}
+
+/** 一件要办的事。日期、时间、备注都可选；旧数据没有这些字段也能正常显示。 */
+export interface Todo {
+  id: string
+  title: string
+  note?: string
+  /** 截止日期 YYYY-MM-DD；不填就是“随时” */
+  dueDate?: string
+  /** 截止时间 HH:mm；不填就只按日期提醒 */
+  dueTime?: string
+  reminder: boolean
+  done: boolean
+  completedAt?: number
   createdAt: number
   updatedAt: number
 }
@@ -172,6 +239,9 @@ export interface AppSettings {
   birthday?: BirthdaySetting
   events?: CalendarEvent[]
   reports?: Record<string, ReportSnapshot>
+  todos?: Todo[]
+  keywords?: string[]
+  keywordsSeed?: number
 }
 
 export type TabId = 'today' | 'calendar' | 'review' | 'search' | 'settings'

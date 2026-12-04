@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { CalendarEvent, CalendarEventType, Entry } from '../types'
-import { dateKey, formatCn, formatDotDate, weekdayCn } from '../lib/dates'
+import { dateKey, formatClock, formatCn, formatDotDate, weekdayCn } from '../lib/dates'
 import { lunarInfo } from '../lib/lunar'
-import { LUNAR_MONTH_OPTIONS, daysBetween, lunarDayName } from '../lib/birthday'
+import { LUNAR_MONTH_OPTIONS, lunarDayName } from '../lib/birthday'
+import { MOOD_BY_ID } from '../lib/moods'
 import {
   EVENT_TYPE_HINTS,
   EVENT_TYPE_LABELS,
@@ -13,6 +14,7 @@ import {
   eventsOnDate,
 } from '../lib/events'
 import { formatDuration } from '../lib/audio'
+import { pushBackHandler } from '../lib/backButton'
 import { Modal } from './Modal'
 import { MoodFace } from './MoodFace'
 import { Icon } from './Icon'
@@ -23,13 +25,12 @@ const EVENT_EMOJI: Record<CalendarEventType, string> = {
   special: '★',
 }
 
-function writingLabel(entry: Entry, today: string): string {
+function entryMomentLabel(entry: Entry, today: string): string {
   const createdKey = dateKey(new Date(entry.createdAt))
-  if (createdKey > entry.date) return `补记于 ${formatDotDate(createdKey)}`
-  const days = daysBetween(createdKey, today)
-  if (days <= 0) return '今天写的'
-  if (days === 1) return '昨天写的'
-  return `${days} 天前写的`
+  const clock = formatClock(entry.createdAt)
+  if (createdKey > entry.date) return `补记于 ${formatDotDate(createdKey)} ${clock}`
+  if (entry.date === today) return `今天 ${clock}`
+  return clock
 }
 
 function defaultDraft(type: CalendarEventType, key: string): CalendarEvent {
@@ -52,29 +53,43 @@ function defaultDraft(type: CalendarEventType, key: string): CalendarEvent {
 
 export function DayDetailSheet({
   dayKey,
-  entry,
+  entries = [],
   events,
   today,
   onClose,
   onOpenDay,
+  onOpenEntry,
   onSaveEvent,
   onDeleteEvent,
 }: {
   dayKey: string
-  entry?: Entry
+  entries?: Entry[]
   events: CalendarEvent[]
   today: string
   onClose: () => void
   onOpenDay: (key: string) => void
+  onOpenEntry: (entry: Entry) => void
   onSaveEvent: (event: CalendarEvent) => void | Promise<void>
   onDeleteEvent: (id: string) => void | Promise<void>
 }) {
   const lunar = lunarInfo(dayKey)
   const isFutureDay = dayKey > today
+  const dayEntries = [...entries].sort((a, b) => a.createdAt - b.createdAt)
   const dayEvents = eventsOnDate(events, dayKey)
   const [editor, setEditor] = useState<CalendarEvent | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    return pushBackHandler(() => {
+      if (editorOpen) {
+        setEditorOpen(false)
+        return true
+      }
+      onClose()
+      return true
+    })
+  }, [editorOpen, onClose])
 
   function startNew(type: CalendarEventType) {
     setEditor(defaultDraft(type, dayKey))
@@ -179,38 +194,68 @@ export function DayDetailSheet({
             </button>
           </div>
 
-          {entry ? (
-            <button type="button" className="day-diary-preview" onClick={() => onOpenDay(dayKey)}>
-              <div className="day-diary-preview-top">
-                <MoodFace mood={entry.mood} size={42} />
-                <div className="day-diary-preview-copy">
-                  <strong>这天写的日记</strong>
-                  <span>{writingLabel(entry, today)}</span>
-                </div>
-                <Icon name="right" size={18} />
+          {dayEntries.length > 0 ? (
+            <div className="day-diary-stack">
+              <div className="day-diary-stack-head">
+                <strong>
+                  {dayEntries.length > 1 ? `这天写了 ${dayEntries.length} 条` : '这天写的日记'}
+                </strong>
+                {dayEntries.length > 1 && <span>每条都有自己的心情和时间</span>}
               </div>
-              <p className="day-diary-text">{entry.text || '这一天只留下了一个心情。'}</p>
-              <div className="day-diary-meta">
-                {entry.photos.length > 0 && (
-                  <span>
-                    <Icon name="image" size={12} /> {entry.photos.length} 张照片
-                  </span>
-                )}
-                {entry.audio && (
-                  <span>
-                    <Icon name="mic" size={12} /> 语音 {formatDuration(entry.audio.duration)}
-                  </span>
-                )}
-                {entry.place?.label && (
-                  <span>
-                    <Icon name="pin" size={12} /> {entry.place.label}
-                  </span>
-                )}
-                {!entry.photos.length && !entry.audio && !entry.place?.label && (
-                  <span>{formatDotDate(entry.date)}</span>
-                )}
-              </div>
-            </button>
+              {dayEntries.map((entry) => (
+                <button
+                  type="button"
+                  key={entry.id}
+                  className="day-diary-preview"
+                  onClick={() => onOpenEntry(entry)}
+                >
+                  <div className="day-diary-preview-top">
+                    <MoodFace mood={entry.mood} size={42} />
+                    <div className="day-diary-preview-copy">
+                      <strong>{MOOD_BY_ID[entry.mood].label}</strong>
+                      <span>{entryMomentLabel(entry, today)}</span>
+                    </div>
+                    <Icon name="right" size={18} />
+                  </div>
+                  {entry.text ? (
+                    <p className="day-diary-text">{entry.text}</p>
+                  ) : (
+                    !entry.note && <p className="day-diary-text">这一条只留下了一个心情。</p>
+                  )}
+                  {entry.note && (
+                    <p className="day-diary-note">
+                      <b>备注</b>
+                      {entry.note}
+                    </p>
+                  )}
+                  <div className="day-diary-meta">
+                    {entry.photos.length > 0 && (
+                      <span>
+                        <Icon name="image" size={12} /> {entry.photos.length} 张照片
+                      </span>
+                    )}
+                    {entry.audio && (
+                      <span>
+                        <Icon name="mic" size={12} /> 语音 {formatDuration(entry.audio.duration)}
+                      </span>
+                    )}
+                    {entry.place?.label && (
+                      <span>
+                        <Icon name="pin" size={12} /> {entry.place.label}
+                      </span>
+                    )}
+                    {!entry.photos.length && !entry.audio && !entry.place?.label && (
+                      <span>{formatDotDate(entry.date)}</span>
+                    )}
+                  </div>
+                </button>
+              ))}
+              {!isFutureDay && (
+                <button type="button" className="btn-ghost day-add-entry" onClick={() => onOpenDay(dayKey)}>
+                  再记一条
+                </button>
+              )}
+            </div>
           ) : (
             <div className="day-diary-empty">
               <MoodFace mood="neutral" size={42} />

@@ -1,5 +1,6 @@
 import type { Entry, MoodId } from '../types'
 import { ALL_MOODS, moodById } from './moods'
+import { effectiveMoodOf } from './moodSense'
 import { dateKey, parseKey } from './dates'
 
 export type MoodTone = 'positive' | 'neutral' | 'negative'
@@ -112,11 +113,12 @@ export function computeMoodStats(
   const counts: Record<string, number> = {}
 
   for (const entry of scoped) {
-    const tone = moodTone(entry.mood)
+    const mood = effectiveMoodOf(entry)
+    const tone = moodTone(mood)
     if (tone === 'positive') positive += 1
     else if (tone === 'negative') negative += 1
     else neutral += 1
-    counts[entry.mood] = (counts[entry.mood] || 0) + 1
+    counts[mood] = (counts[mood] || 0) + 1
   }
 
   const allCounts: MoodCount[] = ALL_MOODS.map((mood) => {
